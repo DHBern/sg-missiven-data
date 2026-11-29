@@ -848,7 +848,9 @@
     { k: "dr", en: "Regest", de: "Regest" },
     { k: "src", en: "Text from", de: "Text aus" },
   ];
-  const search = { meta: null, refs: null, texts: null, loading: null };
+  // kwAll (?kwauto=1): the keyword facet also matches the automatic keywords of letters not yet edited,
+  // as the keyword table does with «+ automatisch» (before 29.11.2026 its links found edited letters only)
+  const search = { meta: null, refs: null, texts: null, loading: null, kwAll: false };
   let searchTimer = null;
 
   async function searchMeta() {
@@ -914,7 +916,7 @@
       case "snd": return m.s.filter(Boolean);
       case "rcp": return m.r.filter(Boolean);
       case "op": return m.op;
-      case "kw": return m.kw;
+      case "kw": return search.kwAll ? [...new Set([...m.kw, ...(m.ed ? [] : m.kwa || [])])] : m.kw;
       case "kwa": return m.kwa || [];
       case "per": case "org": case "pl": return [...r[k]];
       case "dr": return [m.dr ? "yes" : "no"];
@@ -935,6 +937,7 @@
     setNav("search");
     destroyOsd();
     const meta = await searchMeta();
+    search.kwAll = params.get("kwauto") === "1";
     const sel = Object.fromEntries(FACETS.map((f) => [f.k, new Set(params.getAll(f.k))]));
     const sy = meta.letters.map((m) => m.y).filter(Boolean);
     const yMin = Math.min(...sy), yMax = Math.max(...sy);
@@ -975,6 +978,7 @@
       if (ui.from > yMin) u.set("from", ui.from);
       if (ui.to < yMax) u.set("to", ui.to);
       for (const f of FACETS) for (const v of sel[f.k]) u.append(f.k, v);
+      if (search.kwAll) u.set("kwauto", "1");
       const h = "#/search" + (u.toString() ? "?" + u : "");
       if (location.hash !== h) history.replaceState(null, "", location.pathname + location.search + h);
     };
@@ -1035,7 +1039,7 @@
         /* on a phone the facets start closed, so the results are not pushed off-screen */
         const isOpen = sel[f.k].size || (!window.matchMedia("(max-width: 800px)").matches && ["st", "dec", "snd", "kw", "pl"].includes(f.k));
         return `<details class="facet" ${isOpen ? "open" : ""} data-k="${f.k}">
-          <summary>${T(f.en, f.de)}${sel[f.k].size ? ` <span class="badge">${sel[f.k].size}</span>` : ""} <span class="muted small">${vals.length}</span></summary>
+          <summary>${f.k === "kw" && search.kwAll ? T("Keyword (edition and automatic)", "Schlagwort (Edition und automatisch)") : T(f.en, f.de)}${sel[f.k].size ? ` <span class="badge">${sel[f.k].size}</span>` : ""} <span class="muted small">${vals.length}</span></summary>
           ${long ? `<input class="ffilter" type="search" data-k="${f.k}" value="${esc(ui["ff_" + f.k] || "")}" placeholder="${T("Filter…", "Filtern…")}" aria-label="${T("Filter", "Filtern")} ${T(f.en, f.de)}">` : ""}
           <ul>${show.map(([v, n]) => `<li><label class="${n ? "" : "zero"}"><input type="checkbox" data-k="${f.k}" value="${esc(v)}" ${sel[f.k].has(v) ? "checked" : ""}>
             <span class="fl">${esc(facetLabel(f.k, v))}</span><span class="fc">${n}</span></label></li>`).join("")}</ul>
@@ -1205,7 +1209,7 @@
     return { letters, count, bins, binOf, totals };
   }
   const kwHref = (k) => `#/keyword/${encodeURIComponent(k)}`;
-  const kwSearch = (k, from, to) => `#/search?kw=${encodeURIComponent(k)}${from ? `&from=${from}&to=${to}` : ""}`;
+  const kwSearch = (k, from, to, auto) => `#/search?kw=${encodeURIComponent(k)}${from ? `&from=${from}&to=${to}` : ""}${auto ? "&kwauto=1" : ""}`;
   // sequential: one hue (the brand red) from the panel colour to full strength
   const heat = (v) => (v > 0 ? `color-mix(in oklab, var(--brand) ${Math.round(12 + 88 * Math.sqrt(v))}%, var(--panel))` : "transparent");
 
@@ -1287,7 +1291,7 @@
             <a class="hk" role="rowheader" href="${kwHref(k)}">${esc(k)}</a>
             ${d.bins.map((lo, b) => {
               const v = val(k, b), c = (cells.get(k) || [])[b] || 0;
-              return `<a class="hc${thin(b) ? " thin" : ""}" role="cell" href="${c ? kwSearch(k, lo, lo + KW_BIN - 1) : kwHref(k)}" style="background:${thin(b) ? "" : heat(top ? v / top : 0)}"
+              return `<a class="hc${thin(b) ? " thin" : ""}" role="cell" href="${c ? kwSearch(k, lo, lo + KW_BIN - 1, f.auto) : kwHref(k)}" style="background:${thin(b) ? "" : heat(top ? v / top : 0)}"
                 data-tip="${esc(k)} · ${lo}–${lo + KW_BIN - 1}: ${c} ${P(c, "letter", "letters", "Brief", "Briefe")} ${T("of", "von")} ${d.totals[b]}${d.totals[b] ? ` (${Math.round(100 * c / d.totals[b])} %)` : ""}"
                 aria-label="${esc(k)} ${lo}–${lo + KW_BIN - 1}: ${c}">${c && rows.length <= 40 ? `<span>${c}</span>` : ""}</a>`;
             }).join("")}
@@ -1370,7 +1374,7 @@
         <div class="muted small"><a href="#/keywords">${T("Keywords", "Schlagwörter")}</a> · <a href="#/keywords/network?focus=${encodeURIComponent(k)}">${T("in the network", "im Netzwerk")}</a></div>
         <h1>${esc(k)}</h1>
         <p>${T(`${mine.length} edited ${P(mine.length, "letter", "letters", "", "")} with this keyword.`, `${mine.length} edierte ${P(mine.length, "", "", "Brief", "Briefe")} mit diesem Schlagwort.`)}
-          <a href="${kwSearch(k)}">${T("Open in the search", "In der Suche öffnen")}</a></p>
+          <a href="${kwSearch(k, 0, 0, autoRows.length > 0)}">${T("Open in the search", "In der Suche öffnen")}</a></p>
       </section>
       ${coTop.length ? `<section class="pane sankeypane">
         <h2>${T("Companions over time", "Begleiter über die Zeit")}</h2>
