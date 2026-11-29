@@ -9,10 +9,16 @@ const PAL = ["#2a78d6", "#eb6834", "#1baf7a", "#c8102e", "#9467bd", "#8c564b", "
   "#9c9ede", "#cedb9c", "#e7cb94", "#e7969c", "#de9ed6", "#6baed6", "#fd8d3c"];
 const NONE = "#c9c9c9";
 
-export function mount(host, { T, sel, neighbours, slider }) {
+export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
   const d3 = window.d3;
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const S = { set: "regest", view: "2d", color: "group", y0: null, y1: null, q: "", sel: null };
+  const S = { set: "regest", view: "2d", color: "group", y0: null, y1: null, q: "", sel: null, kw: null };
+  // the 40 keywords most letters carry (edition, or automatic for letters not yet edited)
+  const KW_TOP = 40;
+  const kwCount = new Map();
+  for (const ks of Object.values(keywords)) for (const k of new Set(ks)) kwCount.set(k, (kwCount.get(k) || 0) + 1);
+  const kwTop = [...kwCount].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "de")).slice(0, KW_TOP).map(([k]) => k);
+  const kwRank = new Map(kwTop.map((k, i) => [k, i]));
   let D = null, colorOf = null, visible = null, rel = [], idx = {};
   host.innerHTML = `
   <div class="smctl">
@@ -21,7 +27,8 @@ export function mount(host, { T, sel, neighbours, slider }) {
     <label>${T("Colour", "Farbe")} <select data-k="color">
       <option value="group">${T("Group", "Gruppe")}</option><option value="period">${T("Period", "Zeitraum")}</option>
       <option value="direction">${T("Direction", "Richtung")}</option><option value="region">${T("Partner region", "Region des Partners")}</option>
-      <option value="edited">${T("Regest: edition or draft", "Regest: Edition oder Entwurf")}</option></select></label>
+      <option value="edited">${T("Regest: edition or draft", "Regest: Edition oder Entwurf")}</option>
+      ${kwTop.length ? `<option value="keyword">${T(`Keyword (top ${KW_TOP})`, `Schlagwort (häufigste ${KW_TOP})`)}</option>` : ""}</select></label>
     <div class="smyears"></div>
     <label>${T("Search", "Suche")} <input type="search" data-k="q" placeholder="${T("regest, name, place, no.", "Regest, Name, Ort, Nr.")}"></label>
     <span class="smcount muted small"></span>
@@ -39,19 +46,35 @@ export function mount(host, { T, sel, neighbours, slider }) {
     direction: (i) => ({ "an St. Gallen": T("to St. Gallen", "an St. Gallen"), "von St. Gallen": T("from St. Gallen", "von St. Gallen") }[F(D.rows[i], "direction")] || T("other", "andere")),
     region: (i) => F(D.rows[i], "region") || T("no place", "ohne Ort"),
     edited: (i) => (F(D.rows[i], "edited") ? T("edition", "Edition") : T("draft (machine)", "Entwurf (maschinell)")),
+    // of a letter's keywords among the 40 commonest, the rarest: the most telling one it has
+    keyword: (i) => {
+      const ks = (keywords[F(D.rows[i], "id")] || []).filter((k) => kwRank.has(k));
+      return ks.length ? ks.reduce((a, b) => (kwRank.get(b) > kwRank.get(a) ? b : a)) : T(`no keyword of the top ${KW_TOP}`, `ohne Schlagwort der häufigsten ${KW_TOP}`);
+    },
   };
+  const hasKw = (i, k) => (keywords[F(D.rows[i], "id")] || []).includes(k);
   const isNone = (k) => /^(no |ohne |other$|andere$)/.test(k);
   function recolor() {
     const counts = d3.rollup(d3.range(D.rows.length), (v) => v.length, keyOf[S.color]);
     let keys = [...counts.keys()];
-    keys = S.color === "period" ? keys.sort((a, b) => (parseInt(a) || 9999) - (parseInt(b) || 9999))
+    if (S.color === "keyword") keys = [...kwTop.filter((k) => counts.has(k)), ...keys.filter((k) => !kwRank.has(k))];
+    else keys = S.color === "period" ? keys.sort((a, b) => (parseInt(a) || 9999) - (parseInt(b) || 9999))
       : S.color === "group" ? keys.sort((a, b) => (parseInt(a) || 9999) - (parseInt(b) || 9999))
       : keys.sort((a, b) => counts.get(b) - counts.get(a));
     let n = 0;
     const map = new Map(keys.map((k) => [k, isNone(k) ? NONE : PAL[n++ % PAL.length]]));
     colorOf = (i) => map.get(keyOf[S.color](i));
-    host.querySelector(".smlegend").innerHTML = keys.slice(0, 60).map((k) =>
-      `<span><i style="background:${map.get(k)}"></i>${esc(k)} <small>${counts.get(k)}</small></span>`).join("");
+    if (S.color !== "keyword") {
+      host.querySelector(".smlegend").innerHTML = keys.slice(0, 60).map((k) =>
+        `<span><i style="background:${map.get(k)}"></i>${esc(k)} <small>${counts.get(k)}</small></span>`).join("");
+      return;
+    }
+    const carry = (k) => D.rows.reduce((a, r, i) => a + (hasKw(i, k) ? 1 : 0), 0);
+    host.querySelector(".smlegend").innerHTML = keys.map((k) => kwRank.has(k)
+      ? `<button type="button" class="smkw${S.kw === k ? " on" : ""}" data-kw="${esc(k)}" title="${T("letters with this keyword (click: only these)", "Briefe mit diesem Schlagwort (Klick: nur diese)")}"><i style="background:${map.get(k)}"></i>${esc(k)} <small>${carry(k)}</small></button>`
+      : `<span><i style="background:${map.get(k)}"></i>${esc(k)} <small>${counts.get(k)}</small></span>`).join("")
+      + `<p class="muted small smkwnote">${T(`Colour: of a letter's keywords among the ${KW_TOP} commonest, the rarest. The number: letters carrying the keyword. Click a keyword to show only those letters.`,
+        `Farbe: von den Schlagwörtern eines Briefs unter den ${KW_TOP} häufigsten das seltenste. Die Zahl: Briefe mit dem Schlagwort. Ein Klick auf ein Schlagwort zeigt nur diese Briefe.`)}</p>`;
   }
   function filter() {
     const q = S.q.trim().toLowerCase();
@@ -60,10 +83,12 @@ export function mount(host, { T, sel, neighbours, slider }) {
     D.rows.forEach((r, i) => {
       const y = F(r, "year");
       const ok = (S.y0 == null || (y && y >= S.y0)) && (S.y1 == null || (y && y <= S.y1)) &&
+        (S.kw == null || S.color !== "keyword" || hasKw(i, S.kw)) &&
         (!q || `${F(r, "regest")} ${F(r, "who")} ${F(r, "partner")} ${F(r, "no")}`.toLowerCase().includes(q));
       visible[i] = ok ? 1 : 0; n += ok;
     });
-    host.querySelector(".smcount").textContent = `${n.toLocaleString("de-CH")} ${T("of", "von")} ${D.rows.length.toLocaleString("de-CH")} ${T("letters", "Briefen")}`;
+    host.querySelector(".smcount").textContent = `${n.toLocaleString("de-CH")} ${T("of", "von")} ${D.rows.length.toLocaleString("de-CH")} ${T("letters", "Briefen")}`
+      + (S.kw != null && S.color === "keyword" ? ` · ${T("keyword", "Schlagwort")} «${S.kw}»` : "");
   }
   const label = (i) => { const r = D.rows[i]; return `${F(r, "no")}${F(r, "year") ? " · " + F(r, "year") : ""}`; };
   const tipHtml = (i) => { const r = D.rows[i]; return `<b>${esc(label(i))}</b> ${esc(F(r, "who"))}<br>${esc(F(r, "regest"))}${F(r, "regest").length >= 160 ? " …" : ""}`; };
@@ -215,10 +240,16 @@ export function mount(host, { T, sel, neighbours, slider }) {
     const k = el.dataset.k;
     S[k] = el.value;
     if (k === "set") { sel = S.sel != null ? F(D.rows[S.sel], "id") : sel; S.sel = null; rel = []; load(); return; }
-    if (k === "color") recolor();
+    if (k === "color") { recolor(); filter(); }   // the keyword filter applies in keyword colouring only
     if (k === "q") filter();
     draw();
   }));
+  host.querySelector(".smlegend").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-kw]");
+    if (!b) return;
+    S.kw = S.kw === b.dataset.kw ? null : b.dataset.kw;
+    recolor(); filter(); draw();
+  });
   // size from the stage's own width: it can be 0 while the page is still being laid out or hidden
   let lastW = -1;
   const ro = new ResizeObserver(() => {
