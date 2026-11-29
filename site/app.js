@@ -26,7 +26,7 @@
     document.documentElement.lang = LANG;
     document.title = T("St. Gallen Missives Readings", "St. Galler Missiven: Lesungen");
     const nav = { letters: T("Letters", "Briefe"), search: T("Search", "Suche"), places: T("Places", "Orte"), names: T("Names", "Namen"),
-                  map: T("Map", "Karte"), corr: T("Correspondence", "Korrespondenz"), sim: T("Similarity", "Ähnlichkeit"), keywords: T("Keywords", "Schlagwörter"), readers: T("Readers", "Leser"), about: T("About", "Über") };
+                  map: T("Map", "Karte"), corr: T("Correspondence", "Korrespondenz"), sim: T("Similarity", "Ähnlichkeit"), an: T("Analysis", "Auswertung"), keywords: T("Keywords", "Schlagwörter"), readers: T("Readers", "Leser"), about: T("About", "Über") };
     document.querySelectorAll("[data-nav]").forEach((a) => { a.textContent = nav[a.dataset.nav]; });
     const brand = document.querySelector(".brand");
     if (brand) brand.innerHTML = `${T("St. Gallen Missives", "St. Galler Missiven")} <span>· ${T("readings", "Lesungen")}</span>`;
