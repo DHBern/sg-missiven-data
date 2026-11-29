@@ -403,12 +403,17 @@ mark { background: var(--date-bg); color: inherit; padding: 0 1px; border-radius
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 0; margin-bottom: 14px;
 }
 .corr-win { font-size: 1.3rem; font-variant-numeric: tabular-nums; min-width: 6.5em; }
-.corr-bar input[type=range] { flex: 1 1 240px; min-width: 0; accent-color: var(--r1); }
+.corr-tl { flex: 1 0 100%; overflow: hidden; cursor: ew-resize; touch-action: none; margin: 2px 0 -4px; }
+.corr-tl svg { display: block; }
+.corr-tl text { fill: var(--muted); font: 11px var(--ui-font); }
+.corr-tl .corr-win-band { stroke: var(--ink); stroke-width: 1.5; }
+.corr-tl:focus-visible { outline: 2px solid var(--chip-on); outline-offset: 2px; border-radius: 4px; }
+.corr-axis { stroke: var(--line); }
 .corr-bar select, .filters select { font: inherit; }
 .corr-play { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; min-width: 7.5em; }
 .corr-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; }
 @media (max-width: 900px) { .corr-two { grid-template-columns: minmax(0, 1fr); } }
-.corr-map { height: min(62vh, 560px); border: 1px solid var(--line); border-radius: 8px; }
+.corr-map { height: min(46vh, 440px); border: 1px solid var(--line); border-radius: 8px; }
 .corr-h { font-size: 1rem; margin: 0 0 8px; }
 .corr-h2 { font-size: 1.2rem; margin: 28px 0 8px; }
 .corr-rank { display: grid; gap: 3px; }
@@ -427,7 +432,7 @@ path.corr-link.r1 { stroke: var(--r1); } path.corr-link.r2 { stroke: var(--r2); 
 .corr-sg { background: var(--ink); border: 2px solid var(--panel); }
 .corr-mx { overflow-x: auto; }
 .corr-mx svg, .corr-reg svg { display: block; }
-.corr-reg svg { width: 100%; max-width: 820px; height: auto; }
+.corr-reg { overflow-x: auto; }
 .corr-mx text, .corr-reg text { fill: var(--muted); font: 12px var(--ui-font); }
 .corr-mx .corr-name { fill: var(--ink); font-weight: 600; }
 .corr-mx a:hover .corr-name { text-decoration: underline; }

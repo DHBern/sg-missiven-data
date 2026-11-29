@@ -667,6 +667,14 @@
     const nLetters = (src) => C.totals.filter((t) => src === "all" || t[1]).reduce((s, t) => s + t[2], 0);
     const placed = C.rows.reduce((s, r) => s + r[4], 0);
     const DEC = []; for (let d = 1410; d < 1700; d += 10) DEC.push(d);
+    // one year scale for the timeline in the bar, the matrix and the regions: the window band
+    // stands over the same columns in all three while it plays (29.11.2026)
+    const G = { L0: 170, R: 50, CW: 22 };
+    const xi = (y) => G.L0 + Math.max(0, Math.min(DEC.length, (y - 1410) / 10)) * G.CW;
+    const fitScale = () => {
+      const w = (document.getElementById("cmx") || {}).clientWidth || 0;
+      G.CW = Math.max(14, (w - G.L0 - G.R) / DEC.length);
+    };
     app.innerHTML = `
       <section class="intro">
         <h1>${T("Correspondence", "Korrespondenz")}</h1>
@@ -678,12 +686,13 @@
       <div class="corr-bar" role="group" aria-label="${T("Time window", "Zeitfenster")}">
         <b class="corr-win" id="cwin" aria-live="polite"></b>
         <button type="button" class="corr-play" id="cplay">▶ ${T("Play", "Abspielen")}</button>
-        <input type="range" id="cyear" min="1410" max="1690" step="5" value="${cs.start}" aria-label="${T("Start of the window", "Beginn des Zeitfensters")}">
         <label class="small">${T("Window", "Fenster")} <select id="cwidth">${[10, 25, 50].map((w) => `<option value="${w}" ${w === cs.width ? "selected" : ""}>${w} ${T("years", "Jahre")}</option>`).join("")}</select></label>
         <div class="seg" id="csrc" role="group" aria-label="${T("Letters", "Briefe")}">
           ${[["all", T("All letters", "Alle Briefe")], ["ed", T("Edited only", "Nur edierte")]].map(([v, l]) =>
             `<button type="button" data-v="${v}" class="${cs.src === v ? "on" : ""}" aria-pressed="${cs.src === v}">${l}</button>`).join("")}
         </div>
+        <div class="corr-tl" id="ctl" tabindex="0" role="slider" aria-label="${T("Start of the window", "Beginn des Zeitfensters")}"
+          aria-valuemin="1410" aria-valuemax="1690" title="${T("Drag or click to move the window; arrow keys: 5 years", "Ziehen oder klicken verschiebt das Fenster; Pfeiltasten: 5 Jahre")}"></div>
       </div>
       <div class="corr-two">
         <div id="cmap" class="corr-map" role="region" aria-label="${T("Map of the partners in the window", "Karte der Partner im Zeitfenster")}"></div>
@@ -699,7 +708,7 @@
         <label class="small">${T("Order", "Reihenfolge")} <select id="corder">
           ${[["first", T("first letter", "erster Brief")], ["total", T("total", "Summe")], ["km", T("distance", "Entfernung")]].map(([v, l]) => `<option value="${v}" ${cs.order === v ? "selected" : ""}>${l}</option>`).join("")}
         </select></label>
-        <span class="muted small">${T("The 30 strongest partners. Bars on top: all dated letters of the decade, dark the placed ones.", "Die 30 stärksten Partner. Balken oben: alle datierten Briefe des Jahrzehnts, dunkel die zugeordneten.")}</span>
+        <span class="muted small">${T("The 30 strongest partners. The band follows the window of the timeline in the bar above, whose bars count all dated letters of the decade, dark the placed ones.", "Die 30 stärksten Partner. Das Band folgt dem Fenster der Zeitleiste oben; deren Balken zählen alle datierten Briefe des Jahrzehnts, dunkel die zugeordneten.")}</span>
       </div>
       <div class="corr-mx" id="cmx"></div>
       <h2 class="corr-h2">${T("Regions over time", "Regionen im Verlauf")}</h2>
@@ -743,7 +752,29 @@
         <a class="corr-row" href="${listHref(d.i, cs.start, cs.start + cs.width - 1)}"><span>${esc(d.p.name)}</span>
           <span class="corr-bar-cell"><i class="${regCls(d.p.region)}" style="width:${Math.max(2, 100 * d.n / m)}%"></i></span><span class="n">${d.n}</span></a>`).join("")
         : `<p class="muted small">${T("No placed letter in this window", "Kein zugeordneter Brief in diesem Fenster")}${cs.src === "ed" ? T(". The edited letters lie mostly in 1417–1500, the 1520s and 1530s and around 1650.", ". Die edierten Briefe liegen vor allem 1417–1500, in den 1520er- und 1530er-Jahren und um 1650.") : "."}</p>`;
-      drawMatrix(); drawRegions();
+      drawTimeline(); drawMatrix(); drawRegions();
+    }
+
+    // decade bars (all dated letters, dark the placed ones) and the window, on the matrix's columns
+    function drawTimeline() {
+      const el = document.getElementById("ctl"); if (!el) return;
+      const tot = new Map(DEC.map((d) => [d, 0])), ptot = new Map(DEC.map((d) => [d, 0]));
+      for (const t of C.totals) { if (cs.src === "ed" && !t[1]) continue; const d = Math.floor(t[0] / 10) * 10; if (tot.has(d)) tot.set(d, tot.get(d) + t[2]); }
+      for (const r of C.rows) { if (!useRow(r)) continue; const d = Math.floor(r[1] / 10) * 10; if (ptot.has(d)) ptot.set(d, ptot.get(d) + r[4]); }
+      const tmax = Math.max(1, ...tot.values()), W = G.L0 + DEC.length * G.CW + G.R, H = 50, B = 30;
+      const a = cs.start, b = cs.start + cs.width;
+      let s = `<text x="${G.L0 - 8}" y="${B - 4}" text-anchor="end">${T("letters per decade", "Briefe je Jahrzehnt")}</text>`;
+      s += `<rect class="corr-hl corr-win-band" x="${xi(a)}" y="0" width="${Math.max(0, xi(b) - xi(a))}" height="${H - 14}" rx="3"/>`;
+      DEC.forEach((d, j) => {
+        const h = 26 * tot.get(d) / tmax, hp = 26 * ptot.get(d) / tmax, x = G.L0 + j * G.CW + 3;
+        s += `<rect class="corr-tot" x="${x}" y="${B - h}" width="${G.CW - 6}" height="${h}"><title>${d}–${d + 9}: ${tot.get(d)} ${T("letters", "Briefe")}, ${ptot.get(d)} ${T("placed", "zugeordnet")}</title></rect>`;
+        s += `<rect class="corr-ptot" x="${x}" y="${B - hp}" width="${G.CW - 6}" height="${hp}"/>`;
+        if (d % 50 === 0) s += `<text x="${G.L0 + j * G.CW}" y="${H - 2}" text-anchor="middle">${d}</text>`;
+      });
+      s += `<line class="corr-axis" x1="${G.L0}" x2="${G.L0 + DEC.length * G.CW}" y1="${B + .5}" y2="${B + .5}"/>`;
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+      el.setAttribute("aria-valuenow", cs.start);
+      el.setAttribute("aria-valuetext", `${cs.start}–${cs.start + cs.width - 1}`);
     }
 
     function drawMatrix() {
@@ -755,18 +786,13 @@
       let rows = [...sum.keys()].sort((a, b) => sum.get(b) - sum.get(a)).slice(0, 30);
       if (cs.order === "first") rows.sort((a, b) => first.get(a) - first.get(b) || sum.get(b) - sum.get(a));
       if (cs.order === "km") rows.sort((a, b) => PS[a].km - PS[b].km);
-      const L0 = 170, TOP = 64, CW = 22, CH = 18, W = L0 + DEC.length * CW + 50, H = TOP + rows.length * CH + 24;
+      const L0 = G.L0, TOP = 22, CW = G.CW, CH = 18, W = L0 + DEC.length * CW + G.R, H = TOP + rows.length * CH + 24;
       const vmax = cs.mode === "abs" ? 60 : 0.35, steps = 7;
       const step = (v) => Math.min(steps, Math.max(1, Math.ceil(steps * v / vmax)));
-      const tmax = Math.max(1, ...tot.values());
       const a = cs.start, b = cs.start + cs.width;
-      const xi = (y) => L0 + Math.max(0, Math.min(DEC.length, (y - 1410) / 10)) * CW;
-      let s = `<rect class="corr-hl" x="${xi(a)}" y="0" width="${Math.max(0, xi(b) - xi(a))}" height="${H}"/>`;
+      let s = `<rect class="corr-hl" x="${xi(a)}" y="${TOP - 4}" width="${Math.max(0, xi(b) - xi(a))}" height="${H - TOP + 4}"/>`;
       DEC.forEach((d, j) => {
-        const h = 36 * tot.get(d) / tmax, hp = 36 * ptot.get(d) / tmax, x = L0 + j * CW + 3;
-        s += `<rect class="corr-tot" x="${x}" y="${TOP - 10 - h}" width="${CW - 6}" height="${h}"><title>${d}–${d + 9}: ${tot.get(d)} ${T("letters", "Briefe")}, ${ptot.get(d)} ${T("placed", "zugeordnet")}</title></rect>`;
-        s += `<rect class="corr-ptot" x="${x}" y="${TOP - 10 - hp}" width="${CW - 6}" height="${hp}"><title>${d}–${d + 9}: ${tot.get(d)} ${T("letters", "Briefe")}, ${ptot.get(d)} ${T("placed", "zugeordnet")}</title></rect>`;
-        if (d % 50 === 0) s += `<text x="${L0 + j * CW + CW / 2}" y="${H - 6}" text-anchor="middle">${d}</text>`;
+        if (d % 50 === 0) s += `<text x="${L0 + j * CW}" y="${H - 6}" text-anchor="middle">${d}</text>`;
       });
       rows.forEach((i, k) => {
         const y = TOP + k * CH, p = PS[i];
@@ -788,8 +814,8 @@
       const by = new Map(DEC.map((d) => [d, C.regions.map(() => 0)]));
       for (const r of C.rows) { if (!useRow(r)) continue; const d = Math.floor(r[1] / 10) * 10; if (by.has(d)) by.get(d)[C.regions.indexOf(PS[r[0]].region)] += r[4]; }
       const pts = [...by].map(([d, v]) => ({ d, v, n: v.reduce((a, b) => a + b, 0) })).filter((o) => o.n >= 5);
-      const W = 760, H = 220, l = 40, r = 10, t = 8, bt = 22;
-      const x = (y) => l + (y - 1410) / 290 * (W - l - r), y = (v) => H - bt - v * (H - bt - t);
+      const W = G.L0 + DEC.length * G.CW + G.R, H = 220, l = G.L0, t = 8, bt = 22;
+      const x = (yr) => G.L0 + (yr - 1410) / 10 * G.CW, y = (v) => H - bt - v * (H - bt - t);
       let s = `<rect class="corr-hl" x="${x(cs.start)}" y="${t}" width="${Math.max(0, x(Math.min(1700, cs.start + cs.width)) - x(cs.start))}" height="${H - bt - t}"/>`;
       if (pts.length > 1) C.regions.forEach((_, k) => {
         const lo = pts.map((o) => o.v.slice(0, k).reduce((a, b) => a + b, 0) / o.n), hi = pts.map((o, j) => lo[j] + o.v[k] / o.n);
@@ -799,11 +825,32 @@
       [0, 0.5, 1].forEach((v) => { s += `<text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100} %</text>`; });
       [1450, 1500, 1550, 1600, 1650].forEach((v) => { s += `<text x="${x(v)}" y="${H - 6}" text-anchor="middle">${v}</text>`; });
       pts.forEach((o) => { s += `<rect x="${x(o.d)}" y="${t}" width="${x(o.d + 10) - x(o.d)}" height="${H - bt - t}" fill="transparent"><title>${o.d}–${o.d + 9}: ${o.n} ${T("placed letters", "zugeordnete Briefe")}\n${C.regions.map((rg, k) => `${regName(rg)}: ${Math.round(100 * o.v[k] / o.n)} %`).join("\n")}</title></rect>`; });
-      document.getElementById("creg").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${T("Regions over time", "Regionen im Verlauf")}">${s}</svg>`;
+      document.getElementById("creg").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${T("Regions over time", "Regionen im Verlauf")}">${s}</svg>`;
     }
 
-    const yearEl = document.getElementById("cyear");
-    yearEl.addEventListener("input", () => { cs.start = +yearEl.value; drawWindow(); });
+    const yearEl = document.getElementById("ctl");
+    const setStart = (v) => { v = Math.max(1410, Math.min(1690, Math.round(v / 5) * 5)); if (v !== cs.start) { cs.start = v; drawWindow(); } };
+    const yearAt = (ev) => { const r = yearEl.querySelector("svg").getBoundingClientRect(); return 1410 + (ev.clientX - r.left - G.L0) / G.CW * 10; };
+    yearEl.addEventListener("pointerdown", (ev) => {
+      corrStop(); try { yearEl.setPointerCapture(ev.pointerId); } catch { /* a synthetic pointer: no capture */ }
+      const y0 = yearAt(ev), inside = y0 >= cs.start && y0 < cs.start + cs.width, off = inside ? y0 - cs.start : cs.width / 2;
+      setStart(y0 - off);
+      const move = (e) => setStart(yearAt(e) - off);
+      const up = () => { yearEl.removeEventListener("pointermove", move); yearEl.removeEventListener("pointerup", up); yearEl.removeEventListener("pointercancel", up); };
+      yearEl.addEventListener("pointermove", move); yearEl.addEventListener("pointerup", up); yearEl.addEventListener("pointercancel", up);
+    });
+    yearEl.addEventListener("keydown", (ev) => {
+      const d = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -cs.width, PageUp: cs.width }[ev.key];
+      if (ev.key === "Home") setStart(1410); else if (ev.key === "End") setStart(1690); else if (d) setStart(cs.start + d); else return;
+      ev.preventDefault();
+    });
+    // the scale follows the page width; observed until the page is left
+    // the bar sticks right under the header, whose height changes with the page width (56px was too little where the title wraps)
+    const bar = app.querySelector(".corr-bar"), header = document.querySelector("header.top");
+    const stick = () => { if (header && bar) bar.style.top = Math.round(header.getBoundingClientRect().height) + "px"; };
+    const ro = new ResizeObserver(() => { if (!document.body.contains(yearEl)) return ro.disconnect(); stick(); const w = G.CW; fitScale(); if (w !== G.CW) { drawTimeline(); drawMatrix(); drawRegions(); } });
+    ro.observe(document.getElementById("cmx")); if (header) ro.observe(header);
+    stick();
     document.getElementById("cwidth").addEventListener("change", (e) => { cs.width = +e.target.value; drawWindow(); });
     const seg = (id, key, after) => document.getElementById(id).addEventListener("click", (ev) => {
       const b = ev.target.closest("button[data-v]"); if (!b) return;
@@ -814,6 +861,7 @@
     seg("csrc", "src", drawWindow);
     seg("cmode", "mode", drawMatrix);
     document.getElementById("corder").addEventListener("change", (e) => { cs.order = e.target.value; drawMatrix(); });
+    fitScale();
     document.getElementById("cplay").addEventListener("click", (ev) => {
       if (corrTimer) return corrStop();
       if (cs.start >= 1690 - cs.width) cs.start = 1410;
@@ -822,7 +870,7 @@
       corrTimer = setInterval(() => {
         if (!document.body.contains(yearEl)) return corrStop();
         cs.start += 5; if (cs.start >= 1690) { cs.start = 1690; corrStop(); }
-        yearEl.value = cs.start; drawWindow();
+        drawWindow();
       }, slow ? 1500 : 600);
     });
     drawWindow();
