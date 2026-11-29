@@ -12,7 +12,7 @@ const NONE = "#c9c9c9";
 export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
   const d3 = window.d3;
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const S = { set: "regest", view: "2d", color: "group", y0: null, y1: null, q: "", sel: null, kw: null };
+  const S = { set: "regest", view: "2d", color: "group", y0: null, y1: null, q: "", sel: null, kw: null, hl: null };
   // the 40 keywords most letters carry (edition, or automatic for letters not yet edited)
   const KW_TOP = 40;
   const kwCount = new Map();
@@ -53,8 +53,11 @@ export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
     },
   };
   const hasKw = (i, k) => (keywords[F(D.rows[i], "id")] || []).includes(k);
+  // the legend entry under the mouse: its letters stand out (a keyword: every letter that carries it)
+  const isHl = (i) => S.color === "keyword" && kwRank.has(S.hl) ? hasKw(i, S.hl) : keyOf[S.color](i) === S.hl;
   const isNone = (k) => /^(no |ohne |other$|andere$)/.test(k);
   function recolor() {
+    S.hl = null;
     const counts = d3.rollup(d3.range(D.rows.length), (v) => v.length, keyOf[S.color]);
     let keys = [...counts.keys()];
     if (S.color === "keyword") keys = [...kwTop.filter((k) => counts.has(k)), ...keys.filter((k) => !kwRank.has(k))];
@@ -66,13 +69,13 @@ export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
     colorOf = (i) => map.get(keyOf[S.color](i));
     if (S.color !== "keyword") {
       host.querySelector(".smlegend").innerHTML = keys.slice(0, 60).map((k) =>
-        `<span><i style="background:${map.get(k)}"></i>${esc(k)} <small>${counts.get(k)}</small></span>`).join("");
+        `<span data-key="${esc(k)}"><i style="background:${map.get(k)}"></i>${esc(k)} <small>${counts.get(k)}</small></span>`).join("");
       return;
     }
     const carry = (k) => D.rows.reduce((a, r, i) => a + (hasKw(i, k) ? 1 : 0), 0);
     host.querySelector(".smlegend").innerHTML = keys.map((k) => kwRank.has(k)
-      ? `<button type="button" class="smkw${S.kw === k ? " on" : ""}" data-kw="${esc(k)}" title="${T("letters with this keyword (click: only these)", "Briefe mit diesem Schlagwort (Klick: nur diese)")}"><i style="background:${map.get(k)}"></i>${esc(k)} <small>${carry(k)}</small></button>`
-      : `<span><i style="background:${map.get(k)}"></i>${esc(k)} <small>${counts.get(k)}</small></span>`).join("")
+      ? `<button type="button" class="smkw${S.kw === k ? " on" : ""}" data-kw="${esc(k)}" data-key="${esc(k)}" title="${T("letters with this keyword (click: only these)", "Briefe mit diesem Schlagwort (Klick: nur diese)")}"><i style="background:${map.get(k)}"></i>${esc(k)} <small>${carry(k)}</small></button>`
+      : `<span data-key="${esc(k)}"><i style="background:${map.get(k)}"></i>${esc(k)} <small>${counts.get(k)}</small></span>`).join("")
       + `<p class="muted small smkwnote">${T(`Colour: of a letter's keywords among the ${KW_TOP} commonest, the rarest. The number: letters carrying the keyword. Click a keyword to show only those letters.`,
         `Farbe: von den Schlagwörtern eines Briefs unter den ${KW_TOP} häufigsten das seltenste. Die Zahl: Briefe mit dem Schlagwort. Ein Klick auf ein Schlagwort zeigt nur diese Briefe.`)}</p>`;
   }
@@ -125,8 +128,15 @@ export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
     const r = Math.max(1.6, Math.min(5, 2 * Math.sqrt(Tz.k)));
     g.globalAlpha = 0.15;
     for (let i = 0; i < D.rows.length; i++) if (!visible[i]) { const [x, y] = px(i); g.fillStyle = "#999"; g.fillRect(x - 0.8, y - 0.8, 1.6, 1.6); }
-    g.globalAlpha = 0.85;
-    for (let i = 0; i < D.rows.length; i++) if (visible[i]) { const [x, y] = px(i); g.fillStyle = colorOf(i); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+    if (S.hl == null) {
+      g.globalAlpha = 0.85;
+      for (let i = 0; i < D.rows.length; i++) if (visible[i]) { const [x, y] = px(i); g.fillStyle = colorOf(i); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+    } else {  // the others faint, the highlighted ones on top, a little larger, with a ring
+      g.globalAlpha = 0.12;
+      for (let i = 0; i < D.rows.length; i++) if (visible[i] && !isHl(i)) { const [x, y] = px(i); g.fillStyle = colorOf(i); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+      g.globalAlpha = 1; g.strokeStyle = getComputedStyle(document.body).backgroundColor || "#fff"; g.lineWidth = 1;
+      for (let i = 0; i < D.rows.length; i++) if (visible[i] && isHl(i)) { const [x, y] = px(i); g.fillStyle = colorOf(i); g.beginPath(); g.arc(x, y, r + 1, 0, 6.2832); g.fill(); g.stroke(); }
+    }
     if (S.sel != null) {
       const [sx, sy] = px(S.sel);
       g.globalAlpha = 0.9; g.strokeStyle = ink(); g.lineWidth = 1;
@@ -186,6 +196,7 @@ export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
       new THREE.PointsMaterial({ size: 0.006, color: 0x9a9a9a, transparent: true, opacity: 0.25, depthWrite: false })));
     const pts = new THREE.Points(cloud(on, true), new THREE.PointsMaterial({ size: 0.014, vertexColors: true }));
     scene.add(pts);
+    const base = pts.geometry.getAttribute("color").array.slice(), faint = new THREE.Color("#c8c8c8");
     if (S.sel != null && rel.length) {
       const P = (i) => new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
       const lines = new THREE.BufferGeometry().setFromPoints(rel.flatMap((k) => [P(S.sel), P(k)]));
@@ -201,7 +212,15 @@ export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
     });
     renderer.domElement.addEventListener("mouseleave", () => { tip.hidden = true; });
     renderer.domElement.addEventListener("dblclick", () => { if (R3 && R3.hover != null) select(R3.hover); });
-    R3 = { renderer, hover: null };
+    R3 = { renderer, hover: null, highlight() {
+      const a = pts.geometry.getAttribute("color");
+      on.forEach((i, k) => {
+        if (S.hl == null || isHl(i)) a.array.set(base.subarray(k * 3, k * 3 + 3), k * 3);
+        else a.array.set([faint.r, faint.g, faint.b], k * 3);
+      });
+      a.needsUpdate = true;
+    } };
+    if (S.hl != null) R3.highlight();
     (function loop() { if (!R3 || R3.renderer !== renderer || !host.isConnected) { if (R3 && !host.isConnected) stop3d(); return; } ctl.update(); renderer.render(scene, cam); requestAnimationFrame(loop); })();
   }
 
@@ -244,6 +263,18 @@ export function mount(host, { T, sel, neighbours, slider, keywords = {} }) {
     if (k === "q") filter();
     draw();
   }));
+  const legend = host.querySelector(".smlegend");
+  const setHl = (k) => {
+    if (k === S.hl) return;
+    S.hl = k;
+    legend.classList.toggle("hl", k != null);
+    legend.querySelectorAll("[data-key]").forEach((el) => el.classList.toggle("hlon", el.dataset.key === k));
+    if (S.view === "2d") draw2d(); else if (R3) R3.highlight();
+  };
+  legend.addEventListener("mouseover", (ev) => { const el = ev.target.closest("[data-key]"); setHl(el ? el.dataset.key : null); });
+  legend.addEventListener("mouseleave", () => setHl(null));
+  legend.addEventListener("focusin", (ev) => { const el = ev.target.closest("[data-key]"); if (el) setHl(el.dataset.key); });
+  legend.addEventListener("focusout", () => setHl(null));
   host.querySelector(".smlegend").addEventListener("click", (ev) => {
     const b = ev.target.closest("button[data-kw]");
     if (!b) return;
