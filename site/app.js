@@ -475,9 +475,48 @@
         <label class="small"><input type="checkbox" id="ru" ${f.auto ? "checked" : ""}> ${T("in letters not yet edited", "in noch nicht edierten Briefen")} (${all.filter(([, e]) => e.occ_auto).length})</label>
         <span id="rcount" class="muted small"></span>
       </div>
-      <div class="list reg" id="rlist"></div>`;
+      <nav class="pager" id="rpager1" aria-label="${T("Pages", "Seiten")}"></nav>
+      <div class="list reg" id="rlist"></div>
+      <nav class="pager" id="rpager2" aria-label="${T("Pages", "Seiten")}"></nav>`;
     const q = document.getElementById("rq"), t = document.getElementById("rt"), g = document.getElementById("rg"), u = document.getElementById("ru"), a = document.getElementById("ra"), o = document.getElementById("ro");
-    const draw = () => {
+    // paging (29.11.2026; before, the list stopped at 500 entries): PAGE entries per page, an A–Z jump to the
+    // page of the first entry with that letter; the page is kept per register while the filters stay
+    const PAGE = 100;
+    f.page = f.page || {};
+    let rowsNow = [];
+    const initial = (e) => (e.sort || e.name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^[^A-Za-z]+/, "").charAt(0).toUpperCase();
+    const pagerHtml = (n, pg) => {
+      const pages = Math.max(1, Math.ceil(n / PAGE));
+      if (pages < 2) return "";
+      const letters = [...new Set(rowsNow.map(([, e]) => initial(e)).filter((c) => /[A-Z]/.test(c)))];
+      return `<button type="button" data-pg="${pg - 1}" ${pg <= 0 ? "disabled" : ""}>‹ ${T("previous", "zurück")}</button>
+        <label class="small">${T("Page", "Seite")} <select data-pgsel aria-label="${T("Page", "Seite")}">${Array.from({ length: pages }, (_, i) => {
+          const a = rowsNow[i * PAGE][1], b = rowsNow[Math.min(n, (i + 1) * PAGE) - 1][1];
+          return `<option value="${i}" ${i === pg ? "selected" : ""}>${i + 1} · ${esc((a.name || "").slice(0, 14))} – ${esc((b.name || "").slice(0, 14))}</option>`;
+        }).join("")}</select> ${T("of", "von")} ${pages}</label>
+        <button type="button" data-pg="${pg + 1}" ${pg >= pages - 1 ? "disabled" : ""}>${T("next", "weiter")} ›</button>
+        <span class="az">${letters.map((c) => `<button type="button" data-az="${c}">${c}</button>`).join("")}</span>`;
+    };
+    const go = (pg, scroll) => {
+      f.page[which] = Math.max(0, Math.min(Math.ceil(rowsNow.length / PAGE) - 1, pg));
+      paint();
+      if (scroll) document.getElementById("rpager1").scrollIntoView({ block: "start", behavior: "smooth" });
+    };
+    for (const id of ["rpager1", "rpager2"]) document.getElementById(id).addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      if (b.dataset.pg != null) go(+b.dataset.pg, id === "rpager2");
+      else if (b.dataset.az) {  // the page of the first entry with that letter, scrolled to that entry
+        const i = rowsNow.findIndex(([, e]) => initial(e) === b.dataset.az); if (i < 0) return;
+        go(Math.floor(i / PAGE), false);
+        const row = document.querySelectorAll("#rlist .rrow")[i % PAGE];
+        if (row) { row.scrollIntoView({ block: "center", behavior: "smooth" }); row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 1600); }
+      }
+    });
+    for (const id of ["rpager1", "rpager2"]) document.getElementById(id).addEventListener("change", (ev) => {
+      if (ev.target.matches("[data-pgsel]")) go(+ev.target.value, id === "rpager2");
+    });
+    const draw = () => { f.page[which] = 0; filterRows(); paint(); };
+    const filterRows = () => {
       f[which] = q.value;
       if (which === "places") { f.ftype = t.value; f.nogeo = g.checked; } else f.kind = t.value;
       f.auto = u.checked; f.auth = a.value; f.origin = o ? o.value : "";
@@ -497,8 +536,15 @@
         const hay = [e.name, e.desc, e.country, ...(e.forms || []), ...(e.occ || []).map((o) => o[1]), ...(e.occ_auto || []).map((o) => o[1])].join(" ").toLowerCase();
         return words.every((w) => hay.includes(w));
       });
-      document.getElementById("rcount").textContent = `${rows.length} ${P(rows.length, "entry", "entries", "Eintrag", "Einträge")}`;
-      document.getElementById("rlist").innerHTML = rows.slice(0, 500).map(([id, e]) => {
+      rowsNow = rows;
+    };
+    const paint = () => {
+      const rows = rowsNow, pg = Math.min(f.page[which] || 0, Math.max(0, Math.ceil(rows.length / PAGE) - 1));
+      const from = pg * PAGE, to = Math.min(rows.length, from + PAGE);
+      document.getElementById("rcount").textContent = `${rows.length} ${P(rows.length, "entry", "entries", "Eintrag", "Einträge")}`
+        + (rows.length > PAGE ? ` · ${T("showing", "angezeigt")} ${from + 1}–${to}` : "");
+      document.getElementById("rpager1").innerHTML = document.getElementById("rpager2").innerHTML = pagerHtml(rows.length, pg);
+      document.getElementById("rlist").innerHTML = rows.slice(from, to).map(([id, e]) => {
         const n = lettersOf(e);
         const ext = authLinks(e), MAX = 6;
         return `<div class="row rrow">
@@ -508,7 +554,7 @@
             : esc([which === "places" ? ftype(e.ftype) : kindName(e.kind), e.country, e.desc].filter(Boolean).join(" · "))}</span></span>
           <span class="ext">${ext.slice(0, MAX).map(linkChip).join("")}${ext.length > MAX ? `<a href="#/entry/${encodeURIComponent(id)}" class="more">+${ext.length - MAX}</a>` : ""}</span>
         </div>`;
-      }).join("") + (rows.length > 500 ? `<p class="muted small">${T(`Showing 500 of ${rows.length} — narrow the search.`, `500 von ${rows.length} angezeigt – Suche eingrenzen.`)}</p>` : "");
+      }).join("");
     };
     q.addEventListener("input", draw);
     t.addEventListener("change", draw);
@@ -516,7 +562,7 @@
     u.addEventListener("change", draw);
     a.addEventListener("change", draw);
     o && o.addEventListener("change", draw);
-    draw();
+    filterRows(); paint();   // keeps the page the register was left on
   }
 
   /* the head of an entry generated automatically: what it is, and its graded candidates */
