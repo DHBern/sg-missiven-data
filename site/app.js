@@ -484,11 +484,15 @@
     const PAGE = 100;
     f.page = f.page || {};
     let rowsNow = [];
-    const initial = (e) => (e.sort || e.name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^[^A-Za-z]+/, "").charAt(0).toUpperCase();
+    // an entry that starts with a digit («11 Orte …») files under «#», not under the letter after the digits
+    const initial = (e) => {
+      const c = (e.sort || e.name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^[^A-Za-z0-9]+/, "").charAt(0).toUpperCase();
+      return /[0-9]/.test(c) ? "#" : c;
+    };
     const pagerHtml = (n, pg) => {
       const pages = Math.max(1, Math.ceil(n / PAGE));
       if (pages < 2) return "";
-      const letters = [...new Set(rowsNow.map(([, e]) => initial(e)).filter((c) => /[A-Z]/.test(c)))];
+      const letters = [...new Set(rowsNow.map(([, e]) => initial(e)).filter((c) => /[A-Z#]/.test(c)))].sort((x, y) => (x === "#") - (y === "#") || x.localeCompare(y));
       return `<button type="button" data-pg="${pg - 1}" ${pg <= 0 ? "disabled" : ""}>‹ ${T("previous", "zurück")}</button>
         <label class="small">${T("Page", "Seite")} <select data-pgsel aria-label="${T("Page", "Seite")}">${Array.from({ length: pages }, (_, i) => {
           const a = rowsNow[i * PAGE][1], b = rowsNow[Math.min(n, (i + 1) * PAGE) - 1][1];
