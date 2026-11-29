@@ -19,6 +19,7 @@ Outputs (site/data/)
   registers.json                register id -> name and links
   correspondence.json           partners of St. Gallen by place and year (scripts/correspondence.py)
   similarity/                   maps and nearest letters (scripts/similarity.py, from similarity/)
+  analysis/                     word counts, contexts, spellings for auswertung.html (scripts/analysis.py)
   letters/<id>.json             one letter: header, pages, every reading
   tei/<id>.xml                  the letter's TEI (data/ for the edition, tei_unedited/ for the rest), for download
 
@@ -48,6 +49,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from tei_pages import NS, local, norm, read_edition  # noqa: E402
 import line_links  # noqa: E402
 import correspondence  # noqa: E402
+import analysis  # noqa: E402
 
 OUT = ROOT / "site" / "data"
 
@@ -741,6 +743,8 @@ def main() -> None:
     scored = [r for r in readers if r.get("cer") is not None and r["id"] != "joint"]
     best = min(scored, key=lambda r: r["cer"])["id"] if scored else "gemini-4-argon"
     write_search(letters, index, reg, best)
+    # the page «Auswertung» (auswertung.html): word counts, contexts and spellings from what was just written
+    print(f"analysis: {analysis.build(OUT / 'analysis')}", flush=True)
     pages = sum(len(letter["pages"]) for letter in letters)
     unedited = [letter for letter in letters if not letter["edited"]]
     print(f"{len(letters)} letters, {pages} pages; not yet edited: {len(unedited)} letters, "
