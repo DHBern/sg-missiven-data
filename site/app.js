@@ -2262,9 +2262,9 @@
      else, while config.json's image window is open, our own copy; else a notice. */
   function windowOpen() {
     const w = state.config && state.config.image_window;
-    if (!w || !w.base || !w.until) return null;
+    if (!w || !w.base) return null;
     const today = new Date().toISOString().slice(0, 10);
-    return (!w.from || today >= w.from) && today <= w.until ? w : null;
+    return (!w.from || today >= w.from) && (!w.until || today <= w.until) ? w : null;  // no `until`: open without an end
   }
 
   function osd(tileSources, cors = "Anonymous") {
@@ -2284,7 +2284,8 @@
     if (el) el.innerHTML = url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>` : "";
   }
 
-  /* Images of letters not yet edited are shown only inside the agreed window,
+  /* Images of letters not yet edited are shown only while config.json's image_window
+     is open (since 04.12.2026 without an end date),
      even though the archive's IIIF server holds most of them: showing them is
      the Stadtarchiv's decision, not a technical question. */
   function notPublic(w) {
@@ -2311,13 +2312,13 @@
       info["@id"] = base;
       delete info.sizes;
       osd(info);
-      setImgLink(`${base}/full/max/0/default.jpg`, edited ? T("Full image", "Ganzes Bild") : T(`Full image (shown until ${fmtDate(w.until)})`, `Ganzes Bild (sichtbar bis ${fmtDate(w.until)})`));
+      setImgLink(`${base}/full/max/0/default.jpg`, edited || !w.until ? T("Full image", "Ganzes Bild") : T(`Full image (shown until ${fmtDate(w.until)})`, `Ganzes Bild (sichtbar bis ${fmtDate(w.until)})`));
       return;
     }
     if (w) {
       const url = w.base.replace(/\/?$/, "/") + encodeURIComponent(facs.replace(/\.[^.]+$/, "")) + ".jpg";
       osd({ type: "image", url }, false);
-      setImgLink(url, T(`Image (available until ${fmtDate(w.until)})`, `Bild (verfügbar bis ${fmtDate(w.until)})`));
+      setImgLink(url, !w.until ? T("Image", "Bild") : T(`Image (available until ${fmtDate(w.until)})`, `Bild (verfügbar bis ${fmtDate(w.until)})`));
       return;
     }
     notPublic();

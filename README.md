@@ -23,7 +23,7 @@ eingebettet unter <https://dhbern.github.io/content/projects/missiven-sg/>.
 | `scripts/line_links.py` | verknüpft die Zeilen jeder Transkription mit den Zeilen auf dem Bild ([docs/LINES.md](docs/LINES.md)) |
 | `scripts/import_readings.py` | Lesungen anderer Engines übernehmen (Text, PAGE XML, ALTO, JSONL) |
 | `scripts/dropbox_fetch.py` | lädt Bilder der ganzen Missiven-Serie aus der Dropbox-Freigabe (Tageslimit, Arbeitskopien 1500 px) |
-| `scripts/image_window.py` | öffnet/schliesst ein befristetes Fenster für Bilder noch nicht edierter Briefe ([docs/IMAGE_WINDOW.md](docs/IMAGE_WINDOW.md)) |
+| `scripts/image_window.py` | öffnet/schliesst die Anzeige der Bilder noch nicht edierter Briefe ([docs/IMAGE_WINDOW.md](docs/IMAGE_WINDOW.md)) |
 | `scripts/regest.py` | Regestentwürfe für noch nicht edierte Briefe (Qwen3.8-27B auf GPUStack), Evaluation gegen die Regesten der Edition; Plan für den Lauf über die ganze Serie: [docs/REGESTS.md](docs/REGESTS.md) |
 | `scripts/dates.py` | Jahr aus der Datumszeile, das Jahrhundert abgekürzter Jahre aus den benachbarten Briefen (die Serie ist chronologisch nummeriert) |
 | `scripts/tei_export.py` | TEI für die noch nicht edierten Briefe in der Form der Edition → `tei_unedited/` (Lesung, Regestentwurf, Auszeichnung; alles mit `@resp`, nichts geprüft; nicht nach `data/` kopieren). Erst nach dem NER-Lauf: schreibt nur getaggte Briefe |
@@ -41,7 +41,7 @@ python3 -m http.server -d site
 
 Zeilen und Bild sind verknüpft, wo kraken und TrOCR Zeilen gefunden haben (die 2.047 edierten Seiten): der Zeiger auf einer Zeile zeigt sie auf dem Bild, der Zeiger auf dem Bild die Zeile im Text ([docs/LINES.md](docs/LINES.md)).
 
-Noch nicht edierte Briefe der Serie erscheinen mit ihren maschinellen Lesungen, ohne Bild; die Bilder können befristet freigegeben werden ([docs/IMAGE_WINDOW.md](docs/IMAGE_WINDOW.md)).
+Noch nicht edierte Briefe der Serie erscheinen mit ihren maschinellen Lesungen und seit dem 4.12.2026 ohne Enddatum auch mit Bild ([docs/IMAGE_WINDOW.md](docs/IMAGE_WINDOW.md)).
 
 Schlagwörter: die Schlagwörter der Edition als Register (`#/keywords`) mit einer Heatmap nach zwanzig Jahren (Anzahl Briefe oder Anteil am Zeitraum) und einer Seite pro Schlagwort (Sankey Schlagwort → Begleiter → Zeiträume, Verlauf, häufige Kombinationen, Briefe); dazu ein Netzwerk der Schlagwörter mit Gruppen (`#/keywords/network`, d3-force, Gruppen nach Modularität). Die Schlagwörter im Brief und die Jahresbalken über den Listen sind anklickbar.
 
